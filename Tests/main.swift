@@ -1,0 +1,87 @@
+import Foundation
+
+var checks = 0
+func expect(_ value: @autoclosure () -> Bool, line: Int = #line) {
+    precondition(value(), "Failed at line \(line)")
+    checks += 1
+}
+
+let shots = Shot.samples
+let ids = shots.map(\.id)
+var deck = ReviewDeck(shots + shots)
+expect(deck.total == 6)
+expect(deck.current == shots[0] && deck.next == shots[1])
+expect(!deck.matches([]))
+expect(Choice.swipe(x: -92, y: 30, width: 360) == .mark)
+expect(Choice.swipe(x: 91, y: 40, width: 360) == .keep)
+expect(Choice.swipe(x: -70, y: 0, width: 360) == nil)
+expect(Choice.swipe(x: 130, y: 160, width: 360) == nil)
+expect(Choice.swipe(x: -100, y: 0, width: 0) == nil)
+expect(!deck.choose(.mark, for: ids[1]))
+expect(deck.choose(.mark, for: ids[0]))
+expect(!deck.choose(.keep, for: ids[0]))
+expect(deck.choose(.keep, for: ids[1]))
+expect(deck.reviewed == 2 && deck.matches([ids[0]]))
+deck.undo()
+expect(deck.current == shots[1] && deck.canUndo)
+deck.undo()
+expect(deck.current == shots[0] && !deck.canUndo && deck.basket.isEmpty)
+deck.undo()
+expect(deck.total == 6)
+for i in ids.indices { expect(deck.choose(i % 2 == 0 ? .mark : .keep, for: ids[i])) }
+expect(deck.current == nil && deck.basket.count == 3)
+let stale = deck.record.marked
+deck.restore(ids[2])
+expect(!deck.matches(stale))
+deck.completedDeletion(stale)
+expect(deck.basket.count == 2 && deck.total == 6)
+let data = try JSONEncoder().encode(deck.record)
+let saved = try JSONDecoder().decode(ProgressRecord.self, from: data)
+expect(saved == deck.record)
+let fresh = Shot(id: "new", date: nil)
+let temporaryFile = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+defer { try? FileManager.default.removeItem(at: temporaryFile) }
+expect(ProgressRecord.read(from: temporaryFile) == ProgressRecord())
+try data.write(to: temporaryFile)
+expect(ProgressRecord.read(from: temporaryFile) == saved)
+try Data("broken JSON".utf8).write(to: temporaryFile)
+expect(ProgressRecord.read(from: temporaryFile) == nil)
+var restricted = ReviewDeck([fresh, shots[0], shots[1]], record: saved)
+expect(restricted.current == fresh && restricted.basket == [shots[0]])
+expect(!restricted.matches(deck.record.marked))
+restricted.restoreAll()
+expect(restricted.basket.isEmpty && restricted.reviewed == 2)
+deck.completedDeletion(deck.record.marked)
+expect(deck.total == 4 && deck.basket.isEmpty)
+deck.undo()
+expect(deck.current == shots[5])
+deck.undo()
+expect(deck.current == shots[3])
+let corrupt = ProgressRecord(kept: [ids[0]], marked: [ids[0], ids[0], "unknown"])
+let sanitized = ReviewDeck(shots, record: corrupt)
+expect(sanitized.basket.isEmpty && sanitized.reviewed == 1)
+var many = ReviewDeck((0..<10000).map { Shot(id: String($0), date: nil) })
+for i in 0..<10000 { _ = many.choose(i % 3 == 0 ? .mark : .keep, for: String(i)) }
+expect(many.reviewed == 10000 && many.basket.count == 3334)
+for _ in 0..<120 { many.undo() }
+expect(many.current?.id == "9900" && many.reviewed == 9900)
+var pending = ReviewDeck(shots)
+pending.postpone(ids[1])
+expect(pending.current == shots[0])
+pending.postpone(ids[0])
+expect(pending.current == shots[1] && pending.reviewed == 0 && !pending.canUndo)
+expect(pending.record == ProgressRecord() && pending.total == shots.count)
+for id in ids.dropFirst() { expect(pending.choose(.keep, for: id)) }
+pending.postpone(ids[0])
+expect(pending.current == shots[0] && pending.reviewed == shots.count - 1)
+for w in [288.0, 360.0, 398.0, 430.0] {
+    let h = min(w * 0.25, 100)
+    let v = min(w * 0.235, 100)
+    expect(Choice.swipe(x: -h, y: 1, width: w) == .mark)
+    expect(Choice.swipe(x: h - 0.1, y: 0, width: w) == nil)
+    expect(Choice.swipe(x: 0, y: v, width: w) == .album)
+    expect(Choice.swipe(x: 1, y: v - 0.1, width: w) == nil)
+    expect(Choice.swipe(x: 140, y: 140, width: w) == nil)
+    expect(Choice.intent(x: 0, y: -140) == nil)
+}
+print("OK — \(checks) checks, including a 10,000-photo deck. No PhotoKit access.")

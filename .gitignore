@@ -1,0 +1,34 @@
+# macOS and personal Xcode state
+.DS_Store
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+*.moved-aside
+*.hmap
+
+# Local builds, archives and tooling
+/build/
+/DerivedData/
+.build/
+*.ipa
+*.app/
+*.dSYM/
+*.xcarchive/
+*.xcresult/
+*.log
+.swiftpm/
+
+# Signing, local settings, private data
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.pem
+*.cer
+*.key
+*.keychain*
+.env
+.env.*
+*.local.xcconfig
+selection-v1.json
